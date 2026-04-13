@@ -1,0 +1,1009 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <!-- 針對行動裝置優化，防止縮放干擾手勢操作 -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>MP3 播放器與等化器 - 專業手勢操控版</title>
+    <!-- 引入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* ================= 主題變數定義 ================= */
+        /* 1. 金屬黑 (預設) */
+        body.theme-dark {
+            --bg-base: #1a202c;
+            --bg-panel: linear-gradient(145deg, #4a5568, #2d3748);
+            --bg-card: linear-gradient(145deg, #2d3748, #1a202c);
+            --bg-btn: linear-gradient(145deg, #718096, #4a5568);
+            --bg-btn-active: #2d3748;
+            --text-primary: #e2e8f0;
+            --text-secondary: #a0aec0;
+            --text-accent: #fed7aa;
+            --accent-color: #f97316;
+            --shadow-outset: 3px 3px 6px rgba(0,0,0,0.6), -3px -3px 6px rgba(255,255,255,0.1);
+            --shadow-inset: inset 2px 2px 4px rgba(0,0,0,0.5), inset -2px -2px 4px rgba(255,255,255,0.2);
+            --vis-1: #3b82f6; --vis-2: #22c55e; --vis-3: #facc15;
+            --progress-bg: #2d3748;
+        }
+
+        /* 2. 電馭叛客 */
+        body.theme-cyberpunk {
+            --bg-base: #09090b;
+            --bg-panel: linear-gradient(145deg, #18181b, #09090b);
+            --bg-card: #18181b;
+            --bg-btn: #27272a;
+            --bg-btn-active: #09090b;
+            --text-primary: #e4e4e7;
+            --text-secondary: #71717a;
+            --text-accent: #06b6d4;
+            --accent-color: #ec4899;
+            --shadow-outset: 0 0 8px rgba(6, 182, 212, 0.4);
+            --shadow-inset: inset 0 0 10px rgba(236, 72, 153, 0.3);
+            --vis-1: #06b6d4; --vis-2: #8b5cf6; --vis-3: #ec4899;
+            --progress-bg: #18181b;
+        }
+
+        /* 3. 典雅白 */
+        body.theme-light {
+            --bg-base: #f3f4f6;
+            --bg-panel: linear-gradient(145deg, #ffffff, #e5e7eb);
+            --bg-card: #f9fafb;
+            --bg-btn: linear-gradient(145deg, #ffffff, #f3f4f6);
+            --bg-btn-active: #e5e7eb;
+            --text-primary: #1f2937;
+            --text-secondary: #6b7280;
+            --text-accent: #2563eb;
+            --accent-color: #3b82f6;
+            --shadow-outset: 4px 4px 8px #d1d5db, -4px -4px 8px #ffffff;
+            --shadow-inset: inset 3px 3px 6px #d1d5db, inset -3px -3px 6px #ffffff;
+            --vis-1: #3b82f6; --vis-2: #14b8a6; --vis-3: #6366f1;
+            --progress-bg: #e5e7eb;
+        }
+
+        /* ================= 核心樣式 ================= */
+        body {
+            font-family: 'Inter', 'Noto Sans TC', 'Microsoft JhengHei', sans-serif;
+            background: var(--bg-base);
+            color: var(--text-primary);
+            height: 100dvh;
+            overflow: hidden; /* 鎖定底層滾動，讓 main-container 負責滾動 */
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: background 0.3s ease, color 0.3s ease;
+        }
+        
+        .main-container { 
+            background: var(--bg-panel);
+            box-shadow: var(--shadow-outset);
+            width: 100%;
+            max-width: 1200px;
+            height: 100dvh; /* 手機版佔滿全螢幕高度 */
+            transition: all 0.3s ease;
+            overflow-y: auto; /* 內容過長時在程式右側產生滑桿 */
+            overflow-x: hidden;
+            scroll-behavior: smooth;
+            border-radius: 0;
+        }
+        
+        @media (min-width: 1024px) {
+            .main-container {
+                height: 90vh; /* 桌面版維持完美的視覺高度比例 */
+                max-height: 900px;
+                border-radius: 1.2rem;
+            }
+        }
+
+        .card { 
+            background: var(--bg-card);
+            box-shadow: var(--shadow-inset);
+            border: 1px solid rgba(128,128,128,0.1);
+        }
+        .text-accent { color: var(--text-accent); }
+        .bg-accent { background-color: var(--accent-color); }
+        
+        .btn-primary { 
+            background: var(--accent-color);
+            box-shadow: var(--shadow-outset);
+            color: #fff;
+            text-shadow: 1px 1px 2px rgba(0,0,0,0.3);
+        }
+        .btn-primary:active { box-shadow: var(--shadow-inset); }
+
+        .preset-btn {
+            background: var(--bg-btn);
+            color: var(--text-primary);
+            box-shadow: var(--shadow-outset);
+            font-size: 0.75rem;
+            padding: 0.4rem 0.6rem;
+            border-radius: 0.5rem;
+            transition: all 0.2s;
+        }
+        .preset-btn.active, .preset-btn:active {
+            box-shadow: var(--shadow-inset);
+            background: var(--bg-btn-active);
+            color: var(--text-accent);
+            font-weight: bold;
+        }
+
+        .theme-btn {
+            background: var(--bg-btn);
+            color: var(--text-secondary);
+            box-shadow: var(--shadow-outset);
+            font-size: 0.75rem;
+            padding: 0.3rem 0.6rem;
+            border-radius: 1rem;
+            transition: all 0.2s;
+        }
+        .theme-btn.active {
+            box-shadow: var(--shadow-inset);
+            color: var(--text-accent);
+        }
+        
+        .control-btn {
+            width: 50px;
+            height: 50px;
+            border-radius: 50%;
+            background: var(--bg-btn);
+            color: var(--text-primary);
+            box-shadow: var(--shadow-outset);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: transform 0.1s ease-in-out, box-shadow 0.1s;
+        }
+        @media (min-width: 768px) {
+            .control-btn { width: 56px; height: 56px; }
+        }
+        .control-btn:active {
+            box-shadow: var(--shadow-inset);
+            transform: scale(0.92);
+        }
+        .control-btn.active {
+            color: var(--accent-color);
+            box-shadow: var(--shadow-inset);
+        }
+
+        /* 主程式與清單捲軸美化 */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: transparent; border-radius: 10px; }
+        ::-webkit-scrollbar-thumb { background: var(--text-secondary); border-radius: 10px; border: 2px solid transparent; background-clip: padding-box; }
+        ::-webkit-scrollbar-thumb:hover { background-color: var(--accent-color); }
+
+        /* 音量旋鈕 */
+        #volume-knob {
+            width: 55px; height: 55px;
+            border-radius: 50%;
+            background: var(--bg-btn);
+            box-shadow: var(--shadow-outset);
+            position: relative;
+            cursor: pointer;
+            touch-action: none;
+        }
+        @media (min-width: 768px) {
+            #volume-knob { width: 65px; height: 65px; }
+        }
+        #volume-knob-indicator {
+            width: 6px; height: 6px;
+            background: var(--accent-color);
+            border-radius: 50%;
+            position: absolute;
+            left: 50%; top: 8px;
+            transform: translateX(-50%);
+            box-shadow: 0 0 6px var(--accent-color);
+        }
+
+        .delete-btn { opacity: 1; transition: opacity 0.2s ease-in-out; }
+        @media (min-width: 1024px) {
+            .delete-btn { opacity: 0; }
+            li:hover .delete-btn { opacity: 1; }
+        }
+
+        /* 進度條 */
+        #progress-container { position: relative; width: 100%; height: 24px; display: flex; align-items: center; }
+        #progress-bar {
+            -webkit-appearance: none; appearance: none;
+            width: 100%; height: 100%; background: transparent; position: absolute; top: 0; left: 0; margin: 0; cursor: pointer;
+        }
+        #progress-track {
+            width: 100%; height: 8px; background: var(--progress-bg); box-shadow: var(--shadow-inset); border-radius: 4px; position: absolute; overflow: hidden;
+        }
+        #progress-fill {
+            height: 100%; width: 0%;
+            background: linear-gradient(90deg, var(--vis-1), var(--vis-3));
+            box-shadow: 0 0 5px var(--vis-1); border-radius: 4px; transition: width 0.1s linear;
+        }
+        #progress-bar::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 18px; width: 18px; border-radius: 50%;
+            background: var(--bg-btn); box-shadow: var(--shadow-outset); border: 2px solid var(--progress-bg);
+        }
+
+        /* 等化器 */
+        .eq-slider-wrapper {
+            position: relative; width: 1.5rem; height: 100%; display: flex; align-items: center; justify-content: flex-end; flex-direction: column;
+        }
+        .eq-slider-container {
+            position: relative; width: 100%; height: 80px; display: flex; justify-content: center; align-items: center;
+        }
+        .eq-slider-track {
+            width: 6px; height: 100%; background: var(--progress-bg); box-shadow: var(--shadow-inset); border-radius: 4px; position: absolute; overflow: hidden;
+        }
+        .eq-slider-fill {
+            width: 100%;
+            background: linear-gradient(to top, var(--vis-1), var(--vis-2), var(--vis-3));
+            border-radius: 4px; position: absolute; bottom: 0; box-shadow: 0 0 5px var(--vis-2);
+        }
+        .eq-slider {
+            -webkit-appearance: none; appearance: none; background: transparent; width: 80px; height: 1.5rem; transform: rotate(-90deg); position: absolute; cursor: pointer;
+        }
+        .eq-slider::-webkit-slider-thumb {
+            -webkit-appearance: none; height: 16px; width: 16px; border-radius: 50%;
+            background: var(--bg-btn); box-shadow: var(--shadow-outset); border: 2px solid var(--progress-bg); margin-top: -5px; 
+        }
+
+        .loading-text { animation: pulse 1.5s infinite; }
+        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+        
+        .no-select { user-select: none; -webkit-user-select: none; }
+        
+        /* 滑動提示浮層 */
+        #gesture-hint {
+            position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            background: rgba(0,0,0,0.7); color: white; padding: 1rem 2rem; border-radius: 2rem;
+            font-size: 1.2rem; font-weight: bold; pointer-events: none; opacity: 0; transition: opacity 0.3s;
+            z-index: 50; text-align: center;
+        }
+    </style>
+</head>
+<body class="theme-dark no-select">
+    
+    <!-- 手勢操作提示 -->
+    <div id="gesture-hint">音量調整</div>
+
+    <!-- 去除 overflow-hidden，交由內部管理捲軸 -->
+    <div id="main-container" class="main-container flex flex-col lg:flex-row relative">
+
+        <!-- 左側面板 (加入 ID 以區分滾動與手勢區，設定 min-h 確保適應性) -->
+        <div id="left-panel" class="w-full lg:w-[35%] p-4 md:p-6 flex flex-col space-y-4 border-b lg:border-b-0 lg:border-r border-gray-500/20 lg:h-full min-h-[450px]">
+            
+            <!-- 佈景主題選擇 -->
+            <div class="flex justify-between items-center mb-2">
+                <h2 class="text-sm font-bold text-accent">UI 佈景主題</h2>
+                <div class="flex gap-2">
+                    <button class="theme-btn active" data-theme="dark">金屬黑</button>
+                    <button class="theme-btn" data-theme="cyberpunk">電馭叛客</button>
+                    <button class="theme-btn" data-theme="light">典雅白</button>
+                </div>
+            </div>
+
+            <!-- 播放清單 -->
+            <div class="flex-grow flex flex-col min-h-0">
+                <div class="flex justify-between items-center mb-3">
+                    <h2 class="text-lg md:text-xl font-bold text-accent">播放清單</h2>
+                    <button id="clear-playlist-btn" class="text-xs font-semibold px-3 py-1.5 rounded-full bg-red-600 hover:bg-red-700 text-white shadow-md transition-colors">全部清除</button>
+                </div>
+                
+                <label for="fileInput" class="w-full inline-block btn-primary font-bold py-3 px-4 rounded-xl cursor-pointer text-center text-sm transition-all duration-200">
+                    選擇音樂檔案 (支援多選與資料夾)
+                </label>
+                <input type="file" id="fileInput" multiple accept=".mp3, .wav, .wma, .m4a, .aac, .ogg, .flac" class="hidden">
+                
+                <!-- 確保歌單區塊至少有一定高度 -->
+                <div id="playlist-container" class="card mt-4 p-2 flex-grow rounded-xl overflow-y-auto min-h-[200px]">
+                    <p id="playlist-placeholder" class="text-secondary text-center py-8 text-sm loading-text">系統讀取中...</p>
+                    <ul id="playlist" class="text-sm"></ul>
+                </div>
+            </div>
+            
+            <!-- 操作提示 -->
+            <div class="text-xs text-secondary opacity-70 text-center">
+                💡 支援右側播放區空白處滑動：上下調音量、左右切歌
+            </div>
+        </div>
+
+        <!-- 右側面板 (設定 min-h 確保各螢幕上保持良好視覺比例) -->
+        <div id="right-panel" class="w-full lg:w-[65%] p-4 md:p-6 flex flex-col justify-between lg:h-full min-h-[550px]" style="background: rgba(0,0,0,0.05);">
+            
+            <!-- 歌曲資訊 -->
+            <div class="text-center pt-2">
+                <h3 id="now-playing" class="text-xl md:text-3xl font-bold truncate px-4 drop-shadow-md">未播放歌曲</h3>
+                <p id="track-time" class="text-secondary text-xs md:text-sm mt-2 font-mono">00:00 / 00:00</p>
+            </div>
+            
+            <!-- 視覺化畫布 -->
+            <div class="flex-grow flex items-center justify-center my-4 min-h-[150px] md:min-h-[250px] w-full">
+                <canvas id="visualizer" class="w-full h-full rounded-xl" style="background: rgba(0,0,0,0.8); box-shadow: 0 4px 6px rgba(0,0,0,0.3);"></canvas>
+            </div>
+            
+            <!-- 等化器區塊 -->
+            <div class="mb-4">
+                <div id="preset-container" class="flex flex-wrap justify-center gap-2 mb-4"></div>
+                <div id="equalizer" class="flex justify-between items-end w-full h-24 px-2"></div>
+            </div>
+
+            <!-- 控制區 -->
+            <div class="space-y-4 pb-2">
+                <audio id="audioPlayer" class="hidden"></audio>
+                
+                <!-- 進度條 -->
+                <div id="progress-container">
+                    <div id="progress-track"><div id="progress-fill"></div></div>
+                    <input type="range" id="progress-bar" value="0" class="w-full">
+                </div>
+                
+                <div class="flex items-center justify-between lg:justify-around space-x-2 pt-2">
+                    <!-- 音量旋鈕 -->
+                    <div class="flex flex-col items-center min-w-[60px]">
+                        <div id="volume-knob">
+                            <div id="volume-knob-indicator"></div>
+                        </div>
+                         <label class="text-[10px] text-secondary mt-2 font-bold">音量</label>
+                    </div>
+
+                    <!-- 核心按鈕群 -->
+                    <div class="flex items-center justify-center space-x-3 md:space-x-6">
+                        <button id="repeatBtn" class="control-btn" title="切換循環模式">
+                            <svg id="repeat-all-icon" class="w-5 h-5 hidden" fill="currentColor" viewBox="0 0 24 24"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg>
+                            <svg id="repeat-one-icon" class="w-5 h-5 hidden" fill="currentColor" viewBox="0 0 24 24"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4zm-4-2V9h-1l-2 1v1h1.5v3H13z"/></svg>
+                            <span id="repeat-off-icon" class="text-lg font-bold opacity-40">n</span>
+                        </button>
+
+                        <button id="prevBtn" class="control-btn"><svg class="w-6 h-6" fill="currentColor" viewBox="0 0 20 20"><path d="M8.445 14.832A1 1 0 0010 14.03V5.968a1 1 0 00-1.555-.832L4.12 9.168a1 1 0 000 1.664l4.325 4.032zM11.555 5.136A1 1 0 0113 5.968v8.064a1 1 0 01-1.445.894l-4.325-4.032a1 1 0 010-1.788l4.325-4.032z"></path></svg></button>
+                        
+                        <button id="playBtn" class="control-btn w-16 h-16 md:w-20 md:h-20" style="border: 2px solid var(--accent-color);">
+                            <svg id="play-icon" class="w-8 h-8 text-accent-color" style="color: var(--accent-color)" fill="currentColor" viewBox="0 0 20 20"><path d="M4.555 5.168A1 1 0 003 6.032v7.936a1 1 0 001.555.832l6.666-3.968a1 1 0 000-1.664L4.555 5.168z"></path></svg>
+                            <svg id="pause-icon" class="w-8 h-8 hidden" style="color: var(--accent-color)" fill="currentColor" viewBox="0 0 20 20"><path d="M5 4h3v12H5V4zm7 0h3v12h-3V4z"></path></svg>
+                        </button>
+
+                        <button id="stopBtn" class="control-btn"><svg class="w-6 h-6 text-red-500" fill="currentColor" viewBox="0 0 20 20"><path d="M5 5h10v10H5z"></path></svg></button>
+                        <button id="nextBtn" class="control-btn"><svg class="w-6 h-6" fill="currentColor" viewBox="0 0 20 20"><path d="M11.555 5.168A1 1 0 0113 6.032v7.936a1 1 0 01-1.555.832L4.777 10a1 1 0 010-1.664l6.778-3.968zM8.445 14.832L12.77 10.8a1 1 0 000-1.664L8.445 5.168A1 1 0 007 6.032v7.936a1 1 0 001.445.864z"></path></svg></button>
+                    </div>
+
+                    <div class="hidden lg:block min-w-[60px]"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+<script>
+// --- DOM 元素獲取 ---
+const audioPlayer = document.getElementById('audioPlayer');
+const fileInput = document.getElementById('fileInput');
+const playlistEl = document.getElementById('playlist');
+const playlistPlaceholder = document.getElementById('playlist-placeholder');
+const nowPlayingEl = document.getElementById('now-playing');
+const trackTimeEl = document.getElementById('track-time');
+const progressBar = document.getElementById('progress-bar');
+const progressFill = document.getElementById('progress-fill');
+const playBtn = document.getElementById('playBtn');
+const playIcon = document.getElementById('play-icon');
+const pauseIcon = document.getElementById('pause-icon');
+const prevBtn = document.getElementById('prevBtn');
+const nextBtn = document.getElementById('nextBtn');
+const stopBtn = document.getElementById('stopBtn');
+const repeatBtn = document.getElementById('repeatBtn');
+const repeatAllIcon = document.getElementById('repeat-all-icon');
+const repeatOneIcon = document.getElementById('repeat-one-icon');
+const repeatOffIcon = document.getElementById('repeat-off-icon');
+const volumeKnob = document.getElementById('volume-knob');
+const visualizerCanvas = document.getElementById('visualizer');
+const equalizerContainer = document.getElementById('equalizer');
+const presetContainer = document.getElementById('preset-container');
+const clearPlaylistBtn = document.getElementById('clear-playlist-btn');
+const themeBtns = document.querySelectorAll('.theme-btn');
+const gestureHint = document.getElementById('gesture-hint');
+
+let audioContext, sourceNode, analyserNode, gainNode, biquadFilters = [];
+const FFT_SIZE = 512;
+// playlist array item structure: { id: string, name: string, url: string }
+let playlist = [], currentTrackIndex = -1, isPlaying = false, isAudioContextInit = false;
+let repeatMode = 0; 
+
+const eqBands = [60, 170, 310, 600, 1000, 3000, 6000, 12000, 14000, 16000];
+const eqPresets = {
+    '平衡': [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    '搖滾': [5, 4, 2, -2, -3, -1, 3, 4, 5, 5],
+    '流行': [-2, -1, 0, 2, 4, 4, 2, 0, -1, -2],
+    '古典': [4, 3, 2, -1, -2, -2, 0, 2, 3, 4],
+    '重低音': [6, 5, 4, 2, 1, 0, 0, 0, 0, 0],
+    '人聲': [-4, -3, -2, 1, 3, 3, 1, -1, -2, -3]
+};
+let activePreset = '平衡';
+let currentTheme = 'dark';
+
+// --- IndexedDB 本機儲存系統 ---
+const dbName = 'WebAudioPlayerDB';
+let db;
+
+function initDB() {
+    return new Promise((resolve, reject) => {
+        const request = indexedDB.open(dbName, 2);
+        request.onupgradeneeded = (e) => {
+            const database = e.target.result;
+            if (!database.objectStoreNames.contains('tracks')) {
+                database.createObjectStore('tracks', { keyPath: 'id' });
+            }
+            if (!database.objectStoreNames.contains('config')) {
+                database.createObjectStore('config', { keyPath: 'key' });
+            }
+        };
+        request.onsuccess = (e) => { db = e.target.result; resolve(); };
+        request.onerror = (e) => reject('IndexedDB error');
+    });
+}
+
+function saveTrackToDB(track) {
+    if (!db) return;
+    const tx = db.transaction(['tracks'], 'readwrite');
+    tx.objectStore('tracks').put(track);
+}
+
+function saveConfigToDB(key, value) {
+    if (!db) return;
+    const tx = db.transaction(['config'], 'readwrite');
+    tx.objectStore('config').put({ key: key, value: value });
+}
+
+function deleteTrackFromDB(id) {
+    if (!db) return;
+    const tx = db.transaction(['tracks'], 'readwrite');
+    tx.objectStore('tracks').delete(id);
+}
+
+function clearDB() {
+    if (!db) return;
+    const tx = db.transaction(['tracks', 'config'], 'readwrite');
+    tx.objectStore('tracks').clear();
+    // 保留 theme 設定
+    tx.objectStore('config').put({ key: 'theme', value: currentTheme }); 
+}
+
+async function loadFromDB() {
+    return new Promise((resolve) => {
+        if (!db) { resolve(); return; }
+        
+        const tx = db.transaction(['tracks', 'config'], 'readonly');
+        const tracksStore = tx.objectStore('tracks');
+        const configStore = tx.objectStore('config');
+        
+        let tracksMap = {};
+        
+        // 讀取主題
+        configStore.get('theme').onsuccess = (e) => {
+            if(e.target.result) {
+                applyTheme(e.target.result.value);
+            }
+        };
+
+        tracksStore.getAll().onsuccess = (e) => {
+            e.target.result.forEach(t => tracksMap[t.id] = t);
+            
+            configStore.get('playlistOrder').onsuccess = (e2) => {
+                let order = e2.target.result ? e2.target.result.value : [];
+                playlist = [];
+                
+                // 依照儲存的順序載入
+                order.forEach(id => {
+                    if (tracksMap[id]) {
+                        playlist.push({
+                            id: id,
+                            name: tracksMap[id].name,
+                            url: URL.createObjectURL(tracksMap[id].blob)
+                        });
+                        delete tracksMap[id];
+                    }
+                });
+                
+                // 載入剩餘未記錄順序的音軌
+                Object.values(tracksMap).forEach(t => {
+                    playlist.push({
+                        id: t.id,
+                        name: t.name,
+                        url: URL.createObjectURL(t.blob)
+                    });
+                });
+                
+                resolve();
+            };
+        };
+    });
+}
+
+// --- 初始化程序 ---
+document.addEventListener('DOMContentLoaded', async () => {
+    try {
+        await initDB();
+        await loadFromDB();
+    } catch(e) {
+        console.warn("本機儲存不被支援或遭到封鎖", e);
+    }
+    
+    setupEventListeners();
+    setupGlobalGestures(); // 註冊全域手勢
+    createPresetButtons();
+    createEqualizerUI();
+    resizeCanvas();
+    window.addEventListener('resize', resizeCanvas);
+    setVolume(0.8); // 預設音量
+    updateRepeatUI();
+    renderPlaylist(); 
+});
+
+// --- 佈景主題控制 ---
+function applyTheme(themeName) {
+    currentTheme = themeName;
+    document.body.className = `theme-${themeName} no-select`;
+    themeBtns.forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.theme === themeName);
+    });
+    saveConfigToDB('theme', themeName);
+    visualize(); // 主題顏色改變，觸發重新繪製
+}
+
+themeBtns.forEach(btn => {
+    btn.onclick = () => applyTheme(btn.dataset.theme);
+});
+
+// --- Web Audio API 核心 ---
+function initAudioContext() {
+    if (isAudioContextInit) return;
+    audioContext = new (window.AudioContext || window.webkitAudioContext)();
+    analyserNode = audioContext.createAnalyser();
+    analyserNode.fftSize = FFT_SIZE;
+    gainNode = audioContext.createGain();
+    biquadFilters = eqBands.map(band => {
+        const filter = audioContext.createBiquadFilter();
+        filter.type = 'peaking';
+        filter.frequency.value = band;
+        filter.gain.value = 0;
+        return filter;
+    });
+    sourceNode = audioContext.createMediaElementSource(audioPlayer);
+    sourceNode.connect(biquadFilters[0]);
+    for (let i = 0; i < biquadFilters.length - 1; i++) {
+        biquadFilters[i].connect(biquadFilters[i + 1]);
+    }
+    biquadFilters[biquadFilters.length - 1].connect(gainNode);
+    gainNode.connect(analyserNode);
+    gainNode.connect(audioContext.destination);
+    isAudioContextInit = true;
+    visualize();
+}
+
+// --- 等化器與介面 ---
+function createPresetButtons() {
+    presetContainer.innerHTML = '';
+    Object.keys(eqPresets).forEach(name => {
+        const button = document.createElement('button');
+        button.textContent = name;
+        button.className = 'preset-btn';
+        if (name === activePreset) button.classList.add('active');
+        button.onclick = () => applyEqPreset(name);
+        presetContainer.appendChild(button);
+    });
+}
+
+function applyEqPreset(name) {
+    if (!isAudioContextInit) initAudioContext();
+    const values = eqPresets[name];
+    activePreset = name;
+    document.querySelectorAll('.preset-btn').forEach(btn => btn.classList.toggle('active', btn.textContent === name));
+    biquadFilters.forEach((f, i) => {
+        f.gain.value = values[i];
+        const s = equalizerContainer.querySelectorAll('input')[i];
+        const fill = s.parentElement.querySelector('.eq-slider-fill');
+        s.value = values[i];
+        fill.style.height = `${(values[i] + 20) / 40 * 100}%`;
+    });
+}
+
+function createEqualizerUI() {
+    equalizerContainer.innerHTML = '';
+    eqBands.forEach((band, index) => {
+        const wrapper = document.createElement('div');
+        wrapper.className = 'eq-slider-wrapper';
+        wrapper.innerHTML = `
+            <div class="eq-slider-container">
+                <div class="eq-slider-track"><div class="eq-slider-fill" style="height:50%"></div></div>
+                <input type="range" min="-20" max="20" value="0" step="0.1" class="eq-slider">
+            </div>
+            <span class="text-[9px] md:text-[10px] mt-1 opacity-70 font-mono">${band >= 1000 ? (band/1000)+'k' : band}</span>
+        `;
+        const slider = wrapper.querySelector('input');
+        const fill = wrapper.querySelector('.eq-slider-fill');
+        
+        // 阻止在等化器上滑動時觸發全域手勢
+        slider.addEventListener('touchstart', e => e.stopPropagation(), {passive: true});
+        slider.addEventListener('touchmove', e => e.stopPropagation(), {passive: true});
+
+        slider.oninput = (e) => {
+            if (!isAudioContextInit) initAudioContext();
+            biquadFilters[index].gain.value = e.target.value;
+            fill.style.height = `${(parseFloat(e.target.value) + 20) / 40 * 100}%`;
+            activePreset = null;
+            document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active'));
+        };
+        equalizerContainer.appendChild(wrapper);
+    });
+}
+
+// --- 播放清單渲染 ---
+function renderPlaylist() {
+    playlistEl.innerHTML = '';
+    
+    if (playlist.length > 0) {
+        playlistPlaceholder.classList.add('hidden');
+    } else {
+        playlistPlaceholder.classList.remove('hidden');
+        playlistPlaceholder.textContent = '尚未加入任何歌曲';
+        playlistPlaceholder.classList.remove('loading-text');
+    }
+
+    playlist.forEach((track, i) => {
+        const li = document.createElement('li');
+        // 加入動態主題色判斷
+        const activeClass = i === currentTrackIndex ? 'bg-accent text-white font-bold shadow-md' : 'hover:bg-gray-500/10';
+        li.className = `p-3 rounded-lg mb-1 cursor-pointer flex justify-between items-center transition-all ${activeClass}`;
+        li.dataset.index = i;
+        li.draggable = true;
+        
+        const span = document.createElement('span');
+        span.className = 'truncate pr-2 w-full';
+        span.textContent = `${i + 1}. ${track.name}`;
+        li.appendChild(span);
+
+        const delBtn = document.createElement('button');
+        delBtn.className = 'delete-btn text-red-500 font-bold px-2 py-1 text-lg leading-none rounded hover:bg-red-500/20';
+        delBtn.innerHTML = '&#x2715;';
+        delBtn.onclick = e => { e.stopPropagation(); deleteTrack(i); };
+        li.appendChild(delBtn);
+
+        li.onclick = () => playTrack(i);
+        li.ondragstart = e => { e.dataTransfer.setData('text/plain', i); li.style.opacity = '0.5'; };
+        li.ondragend = () => li.style.opacity = '1';
+        li.ondragover = e => e.preventDefault();
+        li.ondrop = e => {
+            e.preventDefault();
+            const from = parseInt(e.dataTransfer.getData('text/plain'));
+            const to = i;
+            if(from === to || isNaN(from)) return;
+            const item = playlist.splice(from, 1)[0];
+            playlist.splice(to, 0, item);
+            currentTrackIndex = (currentTrackIndex === from) ? to : (from < currentTrackIndex && to >= currentTrackIndex) ? currentTrackIndex-1 : (from > currentTrackIndex && to <= currentTrackIndex) ? currentTrackIndex+1 : currentTrackIndex;
+            saveConfigToDB('playlistOrder', playlist.map(t => t.id)); 
+            renderPlaylist();
+        };
+        playlistEl.appendChild(li);
+    });
+}
+
+// --- 播放控制邏輯 ---
+function updateUI() {
+    playIcon.classList.toggle('hidden', isPlaying);
+    pauseIcon.classList.toggle('hidden', !isPlaying);
+    nowPlayingEl.textContent = (currentTrackIndex !== -1 && playlist[currentTrackIndex]) ? playlist[currentTrackIndex].name : '未播放歌曲';
+    renderPlaylist();
+    updateRepeatUI();
+}
+
+function updateRepeatUI() {
+    repeatAllIcon.classList.toggle('hidden', repeatMode !== 1);
+    repeatOneIcon.classList.toggle('hidden', repeatMode !== 2);
+    repeatOffIcon.classList.toggle('hidden', repeatMode !== 0);
+    repeatBtn.classList.toggle('active', repeatMode !== 0);
+}
+
+function playTrack(i) {
+    if (i < 0 || i >= playlist.length) return;
+    if (!isAudioContextInit) initAudioContext();
+    currentTrackIndex = i;
+    audioPlayer.src = playlist[i].url;
+    audioPlayer.play().catch(e => console.log("等待使用者互動以播放"));
+}
+
+function togglePlayPause() {
+    if (currentTrackIndex === -1 && playlist.length > 0) return playTrack(0);
+    if (!audioPlayer.src) return;
+    isPlaying ? audioPlayer.pause() : audioPlayer.play();
+}
+
+function stopPlayback() {
+    audioPlayer.pause();
+    audioPlayer.currentTime = 0;
+    isPlaying = false;
+    updateUI();
+}
+
+function playNext() {
+    if(playlist.length === 0) return;
+    let next = currentTrackIndex + 1;
+    if (next < playlist.length) playTrack(next);
+    else if (repeatMode === 1) playTrack(0); // 循環全部
+    else stopPlayback();
+}
+
+function playPrev() {
+    if(playlist.length === 0) return;
+    // 如果歌曲播超過 3 秒，按上一首是重新播放此首
+    if (audioPlayer.currentTime > 3) {
+        audioPlayer.currentTime = 0;
+        return;
+    }
+    let prev = currentTrackIndex - 1;
+    if (prev >= 0) playTrack(prev);
+    else if (repeatMode === 1) playTrack(playlist.length - 1);
+    else playTrack(0);
+}
+
+function deleteTrack(i) {
+    if (i === currentTrackIndex) stopPlayback();
+    
+    const removedTrack = playlist.splice(i, 1)[0];
+    deleteTrackFromDB(removedTrack.id);
+    URL.revokeObjectURL(removedTrack.url); 
+    saveConfigToDB('playlistOrder', playlist.map(t => t.id));
+    
+    if (i < currentTrackIndex) currentTrackIndex--;
+    else if (i === currentTrackIndex) currentTrackIndex = -1;
+    
+    renderPlaylist();
+    updateUI();
+}
+
+// --- 視覺化圖表 ---
+function resizeCanvas() {
+    const dpr = window.devicePixelRatio || 1;
+    visualizerCanvas.width = visualizerCanvas.clientWidth * dpr;
+    visualizerCanvas.height = visualizerCanvas.clientHeight * dpr;
+}
+
+function visualize() {
+    if(!isAudioContextInit) return;
+    const ctx = visualizerCanvas.getContext('2d');
+    const buffer = analyserNode.frequencyBinCount;
+    const data = new Uint8Array(buffer);
+    
+    // 獲取當前主題的 CSS 變數顏色
+    const style = getComputedStyle(document.body);
+    const colorTop = style.getPropertyValue('--vis-1').trim();
+    const colorBottom = style.getPropertyValue('--vis-3').trim();
+
+    const draw = () => {
+        requestAnimationFrame(draw);
+        analyserNode.getByteFrequencyData(data);
+        ctx.clearRect(0, 0, visualizerCanvas.width, visualizerCanvas.height);
+        
+        const bars = 64;
+        const width = visualizerCanvas.width / bars;
+        for (let i = 0; i < bars; i++) {
+            const h = (data[i] / 255) * visualizerCanvas.height;
+            const x = i * width;
+            const grad = ctx.createLinearGradient(0, visualizerCanvas.height, 0, visualizerCanvas.height - h);
+            grad.addColorStop(0, colorBottom);
+            grad.addColorStop(1, colorTop);
+            ctx.fillStyle = grad;
+            ctx.fillRect(x, visualizerCanvas.height - h, width - 1, h);
+        }
+    };
+    draw();
+}
+
+// --- 音量與旋鈕 ---
+function updateKnobRotation(v) {
+    volumeKnob.style.transform = `rotate(${-135 + 270 * v}deg)`;
+}
+
+function showGestureHint(text) {
+    gestureHint.textContent = text;
+    gestureHint.style.opacity = '1';
+    clearTimeout(gestureHint.timeout);
+    gestureHint.timeout = setTimeout(() => gestureHint.style.opacity = '0', 600);
+}
+
+function setVolume(v) {
+    const vol = Math.max(0, Math.min(1, v));
+    audioPlayer.volume = vol;
+    updateKnobRotation(vol);
+}
+
+// --- 全域手勢邏輯 (完美分工：左側保留捲動、右側執行手勢) ---
+function setupGlobalGestures() {
+    let startX = 0, startY = 0;
+    let initialVol = 0;
+    let isGesturing = false;
+    let touchMoved = false;
+
+    // 若使用者點擊的區域包含 left-panel (設定與清單) 或是控制元件，就開放原生捲動不阻擋
+    const isInteractive = (el) => {
+        return el.closest('button, input, label, #playlist-container, #equalizer, #volume-knob, #left-panel');
+    };
+
+    document.addEventListener('touchstart', e => {
+        if (e.touches.length > 1) return; // 僅支援單指
+        if (isInteractive(e.target)) return;
+        
+        startX = e.touches[0].clientX;
+        startY = e.touches[0].clientY;
+        initialVol = audioPlayer.volume;
+        isGesturing = true;
+        touchMoved = false;
+    }, {passive: true});
+
+    document.addEventListener('touchmove', e => {
+        if (!isGesturing) return;
+        const x = e.touches[0].clientX;
+        const y = e.touches[0].clientY;
+        const dx = x - startX;
+        const dy = y - startY;
+
+        // 垂直滑動較明顯 -> 調音量
+        if (Math.abs(dy) > Math.abs(dx) && Math.abs(dy) > 10) {
+            if(e.cancelable) e.preventDefault(); // 阻止網頁原生滾動
+            touchMoved = true;
+            // 往上滑 dy 為負值，音量要增加
+            let newVol = initialVol - (dy / 250); 
+            setVolume(newVol);
+            showGestureHint(`音量: ${Math.round(audioPlayer.volume * 100)}%`);
+        }
+    }, {passive: false});
+
+    document.addEventListener('touchend', e => {
+        if (!isGesturing) return;
+        isGesturing = false;
+        
+        // 如果剛才主要是垂直滑動調音量，則不觸發切換歌曲
+        if (touchMoved) return;
+
+        const x = e.changedTouches[0].clientX;
+        const y = e.changedTouches[0].clientY;
+        const dx = x - startX;
+        const dy = y - startY;
+
+        // 水平滑動判斷 (需超過 40px 避免誤觸)
+        if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 40) {
+            if (dx < 0) {
+                // 向左滑 -> 上一首
+                playPrev();
+                showGestureHint("⏮ 上一首");
+            } else {
+                // 向右滑 -> 下一首
+                playNext();
+                showGestureHint("⏭ 下一首");
+            }
+        }
+    });
+
+    // --- 鍵盤操作支援 ---
+    window.addEventListener('keydown', e => {
+        if (document.activeElement.tagName === 'INPUT') return;
+        
+        switch(e.key) {
+            case 'ArrowUp': 
+                e.preventDefault(); 
+                setVolume(audioPlayer.volume + 0.05); 
+                showGestureHint(`音量: ${Math.round(audioPlayer.volume * 100)}%`);
+                break;
+            case 'ArrowDown': 
+                e.preventDefault(); 
+                setVolume(audioPlayer.volume - 0.05); 
+                showGestureHint(`音量: ${Math.round(audioPlayer.volume * 100)}%`);
+                break;
+            case 'ArrowLeft': 
+                e.preventDefault(); 
+                playPrev(); 
+                showGestureHint("⏮ 上一首");
+                break;
+            case 'ArrowRight': 
+                e.preventDefault(); 
+                playNext(); 
+                showGestureHint("⏭ 下一首");
+                break;
+            case ' ':
+                e.preventDefault();
+                togglePlayPause();
+                break;
+        }
+    });
+}
+
+// --- 事件監聽註冊 ---
+function setupEventListeners() {
+    fileInput.onchange = async e => {
+        const files = Array.from(e.target.files);
+        
+        for (const f of files) {
+            // 完美保留各種特殊字元、中英日文與空白，僅安全移除最後的副檔名
+            const lastDotIndex = f.name.lastIndexOf('.');
+            const cleanName = lastDotIndex !== -1 ? f.name.substring(0, lastDotIndex) : f.name;
+            
+            const trackData = {
+                id: Date.now().toString() + Math.random().toString(36).substr(2, 5),
+                name: cleanName,
+                blob: f 
+            };
+            saveTrackToDB(trackData);
+            playlist.push({
+                id: trackData.id,
+                name: trackData.name,
+                url: URL.createObjectURL(f)
+            });
+        }
+        saveConfigToDB('playlistOrder', playlist.map(t => t.id));
+        renderPlaylist();
+        fileInput.value = ''; // 重置 input 讓下次選同檔也能觸發
+    };
+    
+    clearPlaylistBtn.onclick = () => { 
+        stopPlayback(); 
+        playlist.forEach(t => URL.revokeObjectURL(t.url));
+        playlist = []; 
+        currentTrackIndex = -1; 
+        clearDB();
+        renderPlaylist(); 
+        updateUI(); 
+    };
+    
+    playBtn.onclick = togglePlayPause;
+    stopBtn.onclick = stopPlayback;
+    nextBtn.onclick = playNext;
+    prevBtn.onclick = playPrev;
+    repeatBtn.onclick = () => { repeatMode = (repeatMode + 1) % 3; updateRepeatUI(); };
+    
+    // 進度條阻止手勢事件冒泡
+    progressBar.addEventListener('touchstart', e => e.stopPropagation(), {passive: true});
+    progressBar.addEventListener('touchmove', e => e.stopPropagation(), {passive: true});
+    
+    progressBar.oninput = e => {
+        if (!audioPlayer.duration) return;
+        audioPlayer.currentTime = (e.target.value / 100) * audioPlayer.duration;
+    };
+    
+    audioPlayer.ontimeupdate = () => {
+        const cur = audioPlayer.currentTime, dur = audioPlayer.duration || 0;
+        const fmt = s => {
+            if(isNaN(s)) return "00:00";
+            return `${Math.floor(s/60).toString().padStart(2,'0')}:${Math.floor(s%60).toString().padStart(2,'0')}`;
+        };
+        trackTimeEl.textContent = `${fmt(cur)} / ${fmt(dur)}`;
+        const p = (cur / dur) * 100 || 0;
+        progressBar.value = p;
+        progressFill.style.width = p + '%';
+    };
+    
+    audioPlayer.onended = () => {
+        if (repeatMode === 2) playTrack(currentTrackIndex); // 單曲循環
+        else playNext(); // 自動下一首
+    };
+    
+    audioPlayer.onplay = () => { isPlaying = true; updateUI(); };
+    audioPlayer.onpause = () => { isPlaying = false; updateUI(); };
+
+    // 旋鈕專屬的拖曳邏輯 (滑鼠與觸控)
+    let isDraggingKnob = false, startY = 0, startVol = 0;
+    const startDrag = e => {
+        isDraggingKnob = true;
+        startY = (e.clientY || (e.touches ? e.touches[0].clientY : 0));
+        startVol = audioPlayer.volume;
+        document.body.style.cursor = 'ns-resize';
+    };
+    const moveDrag = e => {
+        if (!isDraggingKnob) return;
+        if(e.cancelable) e.preventDefault(); // 防止滾動
+        const y = (e.clientY || (e.touches ? e.touches[0].clientY : 0));
+        const delta = (startY - y) / 150; // 調整靈敏度
+        setVolume(startVol + delta);
+        showGestureHint(`音量: ${Math.round(audioPlayer.volume * 100)}%`);
+    };
+    const endDrag = () => { isDraggingKnob = false; document.body.style.cursor = 'default'; };
+
+    volumeKnob.onmousedown = startDrag;
+    volumeKnob.addEventListener('touchstart', e => { e.stopPropagation(); startDrag(e); }, {passive: false});
+    window.addEventListener('mousemove', moveDrag);
+    window.addEventListener('touchmove', moveDrag, {passive: false});
+    window.addEventListener('mouseup', endDrag);
+    window.addEventListener('touchend', endDrag);
+}
+</script>
+</body>
+</html>
